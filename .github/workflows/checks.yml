@@ -55,9 +55,18 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: bash scripts/ci/budget.sh 35 "${{ steps.cache.outputs.cache-hit }}"
 
+  # scripts/ci/shards.py plans the shards from the repository alone, so every
+  # shard computes the same plan; `small` proves the plan covers every test
+  # target, and each shard proves it ran its share.
   test:
+    name: test (${{ matrix.shard }}/3)
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      # Show every failing shard, not the first.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:18
@@ -86,11 +95,20 @@ jobs:
         id: cache
         with:
           prefix-key: selected-features-v2
+          # All shards compile the same workspace: one cache, not three.
+          shared-key: test
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       # SQLx tests apply migrations to their disposable databases themselves.
-      - run: cargo test --locked --workspace
-      # Measured, not yet the 35s target: the suite alone runs ~50s on 4 cores.
-      - run: bash scripts/ci/budget.sh 110 "${{ steps.cache.outputs.cache-hit }}"
+      - run: python3 scripts/ci/shards.py run ${{ matrix.shard }}
+      # Full runs publish what each target took; copy drift into scripts/ci/test-times.json.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: test-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-times-${{ matrix.shard }}.json
+          retention-days: 14
+      # Measured, not yet the 35s target: see the pull request for the breakdown.
+      - run: bash scripts/ci/budget.sh 60 "${{ steps.cache.outputs.cache-hit }}"
 
   worker:
     timeout-minutes: 5
