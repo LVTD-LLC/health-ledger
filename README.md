@@ -93,3 +93,4 @@ The Kotlin app in `android/` runs on Android 14 or later. It opens on **Trends**
 Choose **Schedule** for daily, hourly or manual updates. **History** enables older readings when permitted. **Sources** also opens cloud service setup and imports Samsung Health, Fitbit, Apple Health, Strava, CSV/TSV and FHIR files up to 32 MiB each. Imports are historical copies; disconnecting or deleting a phone reading keeps its journal entries. Reconnect after a new sign-in.
 
 With JDK 17, Android SDK 36 and an authorized phone, build and install from `android/` with `./gradlew :app:installDebug`. Run `./gradlew :app:lintDebug :app:connectedProbeAndroidTest` for lint and device tests. The probe variant has a separate application ID and uses synthetic records.
+
