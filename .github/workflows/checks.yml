@@ -114,10 +114,3 @@ jobs:
           for migration in migrations/*.sql; do psql "$WORKER_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" > /dev/null; done
           /tmp/ledger-tests/bin/python -m unittest discover -s app/worker
       - run: bash scripts/ci/budget.sh 35
-
-  # Kept for one run to compare with the folded check above; removed in the next commit.
-  deny-old:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
