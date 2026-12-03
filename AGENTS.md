@@ -186,6 +186,10 @@ cargo deny check                       # cargo install cargo-deny --locked
 
 ## Done means
 
+Git hooks enforce the fast checks (`hk.pkl`; `mise install && hk install` once per clone).
+Pre-commit formats and checks the staged files. Pre-push runs `scripts/ci/small-checks.sh`
+and offline Clippy, the same script and command as CI's `small` and `clippy` jobs. Do not
+bypass them with `--no-verify`; fix what they report.
 Run `bash scripts/check-fast.sh` during edits for formatting, browser tests and offline
 Clippy on the selected features. Run the focused Rust behavior test for your change.
 The full workspace tests run against Postgres in routine CI.
