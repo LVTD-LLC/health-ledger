@@ -9,7 +9,8 @@
 # slow for a known reason and is reported instead of failed.
 set -euo pipefail
 budget=$1
-enforce=${2:-true}
+# An explicit empty second argument (no cache step output at all) is not "true".
+enforce=${2-true}
 
 # The runner starts one Runner.Worker process per job.
 elapsed=$(ps -o etimes= -C Runner.Worker 2>/dev/null | sort -n | tail -1 | tr -d ' ' || true)
