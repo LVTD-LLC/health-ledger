@@ -5,15 +5,58 @@ on:
 permissions:
   contents: read
 
+# Four jobs, none waiting on another. Each ends with its time budget
+# (scripts/ci/budget.sh); a job that gets slower fails instead of drifting.
 jobs:
-  deny:
+  # Everything that takes seconds, in one job that lists every failure.
+  small:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: app/worker/picooc/go.sum
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.2
+      - run: bash scripts/ci/small-checks.sh
+      - run: bash scripts/ci/budget.sh 35
+
+  clippy:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: "true"
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          prefix-key: selected-features-v2
+          # Pull requests only read. A pull request's own cache is invisible to every
+          # other pull request, costs hundreds of MB of the 10 GB quota each and can
+          # evict the main entry everyone restores from.
+          save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+      # Compiles the checked-in SQL metadata for the selected defaults.
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: bash scripts/ci/budget.sh 35 "${{ steps.cache.outputs.cache-hit }}"
 
   test:
-    timeout-minutes: 30
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -35,29 +78,33 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
       - uses: Swatinem/rust-cache@v2
+        id: cache
         with:
-          prefix-key: selected-features-v1
-          # Pull requests only read. A pull request's own cache is invisible to every
-          # other pull request, costs ~350 MB of the 10 GB quota each and can
-          # evict the main entry everyone restores from.
+          prefix-key: selected-features-v2
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
-      # Compile the checked-in SQL metadata and test the actual selected defaults.
       # SQLx tests apply migrations to their disposable databases themselves.
-      - run: bash scripts/check-fast.sh
       - run: cargo test --locked --workspace
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.x'
-          cache-dependency-path: app/worker/picooc/go.sum
-      - name: Test PICOOC primary profile sync
-        working-directory: app/worker/picooc
-        run: go test -mod=readonly ./...
+      # Measured, not yet the 35s target: the suite alone runs ~50s on 4 cores.
+      - run: bash scripts/ci/budget.sh 110 "${{ steps.cache.outputs.cache-hit }}"
+
+  worker:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: health-ledger
+          POSTGRES_DB: health-ledger
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:health-ledger@localhost:5432/health-ledger
+    steps:
+      - uses: actions/checkout@v7
       - name: Check export parsers and document extraction
         run: |
           python3 -m venv /tmp/ledger-tests
@@ -66,3 +113,11 @@ jobs:
           export WORKER_TEST_DATABASE_URL="${DATABASE_URL%/*}/health_worker_tests"
           for migration in migrations/*.sql; do psql "$WORKER_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" > /dev/null; done
           /tmp/ledger-tests/bin/python -m unittest discover -s app/worker
+      - run: bash scripts/ci/budget.sh 35
+
+  # Kept for one run to compare with the folded check above; removed in the next commit.
+  deny-old:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@v2
