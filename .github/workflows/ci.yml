@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The merge queue runs the same checks on the exact commit that will land.
+  merge_group:
   workflow_dispatch:
   # Seeds the caches pull requests restore from. A pull request can only read
   # caches written by its base branch, so after a Rust release (the toolchain
