@@ -65,9 +65,13 @@ jobs:
           POSTGRES_PASSWORD: health-ledger
           POSTGRES_DB: health-ledger
         ports: ["5432:5432"]
+        # Every test creates and migrates its own database, then throws it
+        # away, so the data directory lives in memory: nothing in CI needs it
+        # to survive, and fsync was a fifth of the suite's time.
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 3s --health-retries 10
+          --health-interval 1s --health-timeout 3s --health-retries 30
     env:
       DATABASE_URL: postgres://postgres:health-ledger@localhost:5432/health-ledger
       SQLX_OFFLINE: "true"
@@ -98,9 +102,13 @@ jobs:
           POSTGRES_PASSWORD: health-ledger
           POSTGRES_DB: health-ledger
         ports: ["5432:5432"]
+        # Every test creates and migrates its own database, then throws it
+        # away, so the data directory lives in memory: nothing in CI needs it
+        # to survive, and fsync was a fifth of the suite's time.
         options: >-
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres"
-          --health-interval 5s --health-timeout 3s --health-retries 10
+          --health-interval 1s --health-timeout 3s --health-retries 30
     env:
       DATABASE_URL: postgres://postgres:health-ledger@localhost:5432/health-ledger
     steps:
