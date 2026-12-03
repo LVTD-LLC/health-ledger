@@ -1,0 +1,12 @@
+{
+  "bins": 0.1,
+  "doc": 0.7,
+  "lib": 10.7,
+  "test:app": 15.8,
+  "test:email_verification": 11.5,
+  "test:jobs": 4.3,
+  "test:mail_fixture": 0.1,
+  "test:sentry": 0.1,
+  "test:sentry_replay": 0.1,
+  "test:telemetry": 0.1
+}

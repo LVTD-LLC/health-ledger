@@ -5,8 +5,9 @@ on:
 permissions:
   contents: read
 
-# Four jobs, none waiting on another. Each ends with its time budget
-# (scripts/ci/budget.sh); a job that gets slower fails instead of drifting.
+# Four jobs, none waiting on another. Each ends by checking the time its own
+# commands took against a budget (scripts/ci/budget.sh), so a job that gets
+# slower fails instead of drifting.
 jobs:
   # Everything that takes seconds, in one job that lists every failure.
   small:
@@ -27,8 +28,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny@0.22.2
+      - name: Start the clock
+        run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - run: bash scripts/ci/small-checks.sh
-      - run: bash scripts/ci/budget.sh 35
+      # Measured 5-15s.
+      - run: bash scripts/ci/budget.sh 20
 
   clippy:
     timeout-minutes: 15
@@ -51,13 +55,25 @@ jobs:
           # other pull request, costs hundreds of MB of the 10 GB quota each and can
           # evict the main entry everyone restores from.
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+      - name: Start the clock
+        run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       # Compiles the checked-in SQL metadata for the selected defaults.
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: bash scripts/ci/budget.sh 35 "${{ steps.cache.outputs.cache-hit }}"
+      # Measured 6-22s with a warm cache.
+      - run: bash scripts/ci/budget.sh 30 "${{ steps.cache.outputs.cache-hit }}"
 
+  # scripts/ci/shards.py plans the shards from the repository alone, so every
+  # shard computes the same plan; `small` proves the plan covers every test
+  # target, and each shard proves it ran its share.
   test:
+    name: test (${{ matrix.shard }}/3)
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      # Show every failing shard, not the first.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:18
@@ -86,11 +102,23 @@ jobs:
         id: cache
         with:
           prefix-key: selected-features-v2
+          # All shards compile the same workspace: one cache, not three.
+          shared-key: test
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
+      - name: Start the clock
+        run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       # SQLx tests apply migrations to their disposable databases themselves.
-      - run: cargo test --locked --workspace
-      # Measured, not yet the 35s target: the suite alone runs ~50s on 4 cores.
-      - run: bash scripts/ci/budget.sh 110 "${{ steps.cache.outputs.cache-hit }}"
+      - run: python3 scripts/ci/shards.py run ${{ matrix.shard }}
+      # Full runs publish what each target took; copy drift into scripts/ci/test-times.json.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: test-times-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-times-${{ matrix.shard }}.json
+          retention-days: 14
+      # Compiling the test binaries and running them measured 17-33s per shard
+      # over twelve warm runs, and 27-44s while six runs competed for runners.
+      - run: bash scripts/ci/budget.sh 50 "${{ steps.cache.outputs.cache-hit }}"
 
   worker:
     timeout-minutes: 5
@@ -113,6 +141,8 @@ jobs:
       DATABASE_URL: postgres://postgres:health-ledger@localhost:5432/health-ledger
     steps:
       - uses: actions/checkout@v7
+      - name: Start the clock
+        run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Check export parsers and document extraction
         run: |
           python3 -m venv /tmp/ledger-tests
@@ -121,4 +151,5 @@ jobs:
           export WORKER_TEST_DATABASE_URL="${DATABASE_URL%/*}/health_worker_tests"
           for migration in migrations/*.sql; do psql "$WORKER_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" > /dev/null; done
           /tmp/ledger-tests/bin/python -m unittest discover -s app/worker
-      - run: bash scripts/ci/budget.sh 35
+      # Measured 5-8s.
+      - run: bash scripts/ci/budget.sh 15
