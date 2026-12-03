@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Seeds the caches pull requests restore from. A pull request can only read
+  # caches written by its base branch, so after a Rust release (the toolchain
+  # is part of the cache key) every pull request compiled from nothing until
+  # something happened to merge. Never deploys: see the deploy job.
+  schedule:
+    - cron: "17 4 * * *"
 
 permissions:
   contents: read
@@ -18,7 +24,7 @@ jobs:
 
   deploy:
     needs: checks
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     uses: ./.github/workflows/deploy.yml
     permissions:
       contents: read
