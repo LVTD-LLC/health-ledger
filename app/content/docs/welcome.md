@@ -1,6 +1,6 @@
 +++
 title = "Welcome to Health Ledger"
-slug = "welcome"
+slug = "welcome-renamed"
 description = "Set up your own health journal and connect your devices."
 section = "getting-started"
 order = 0
