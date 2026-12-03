@@ -43,10 +43,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: selected-features-v1
-          # Only main writes. A pull request's own cache is invisible to every
+          # Pull requests only read. A pull request's own cache is invisible to every
           # other pull request, costs ~350 MB of the 10 GB quota each and can
           # evict the main entry everyone restores from.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       # Compile the checked-in SQL metadata and test the actual selected defaults.
       # SQLx tests apply migrations to their disposable databases themselves.
       - run: bash scripts/check-fast.sh
