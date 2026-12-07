@@ -23,7 +23,7 @@ ARG BUILD_REVISION=development
 ENV BUILD_REVISION=${BUILD_REVISION}
 RUN cargo build --locked --release -p health-ledger
 
-FROM golang:1.26-bookworm AS picooc
+FROM golang:1.27-bookworm AS picooc
 WORKDIR /src
 COPY app/worker/picooc/go.mod app/worker/picooc/go.sum ./
 RUN go mod download
