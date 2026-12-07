@@ -1,0 +1,7 @@
+# The one compiler for local builds, hooks and CI. rustup installs it on first
+# use. The Dockerfile's `FROM rust:` tag must name the same version; the small
+# checks fail when the two differ.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
