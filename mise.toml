@@ -1,0 +1,5 @@
+# Tools the git hooks need (hk.pkl). `mise install`, then `hk install` once per clone.
+[tools]
+go = "1.26"
+hk = "2.15.0"
+pkl = "0.33.1"

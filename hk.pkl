@@ -1,0 +1,57 @@
+amends "hk:/Config.pkl"
+
+// Git hooks, run by hk (https://hk.jdx.dev). Once per clone: `hk install`.
+//
+//   pre-commit   formats and checks the staged files only
+//   pre-push     runs what CI's `small` and `clippy` jobs run, from the same
+//                script and the same command, so a push that passes here
+//                fails in CI only on tests (which need Postgres)
+
+// Report every failing step, not the first.
+fail_fast = false
+
+local staged = new Mapping<String, Step> {
+  ["rustfmt"] {
+    glob = "**/*.rs"
+    check = "rustfmt --edition 2024 --config skip_children=true --check {{files}}"
+    fix = "rustfmt --edition 2024 --config skip_children=true {{files}}"
+  }
+  ["merge-conflict"] {
+    check = "hk util check-merge-conflict --assume-in-merge {{files}}"
+  }
+  // Not Builtins.detect_private_key: that step leaves out *.pem and *.key
+  // files, the ones most likely to hold a key.
+  ["private-key"] {
+    check = "hk util detect-private-key {{files}}"
+  }
+  ["syntax"] {
+    glob = List("**/*.json", "**/*.toml", "**/*.yaml", "**/*.yml")
+    check = "python3 scripts/hooks/check-syntax.py {{files}}"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps = staged
+  }
+  ["pre-push"] {
+    steps {
+      ["small"] {
+        check = "bash scripts/ci/small-checks.sh"
+      }
+      ["clippy"] {
+        check = "SQLX_OFFLINE=true cargo clippy --locked --workspace --all-targets -- -D warnings"
+      }
+    }
+  }
+  // `hk check --all` and `hk fix --all` for the whole tree.
+  ["check"] {
+    steps = staged
+  }
+  ["fix"] {
+    fix = true
+    steps = staged
+  }
+}
