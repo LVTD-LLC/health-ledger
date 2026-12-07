@@ -5,7 +5,8 @@ on:
 permissions:
   contents: read
 
-# Four jobs, none waiting on another. Each ends by checking the time its own
+# Jobs that wait on nothing. On pull requests scripts/ci/select.sh skips a suite
+# the diff cannot reach; every other event runs everything. Each ends by checking the time its own
 # commands took against a budget (scripts/ci/budget.sh), so a job that gets
 # slower fails instead of drifting.
 jobs:
@@ -43,11 +44,20 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
+      # Two commits without file contents: enough to list what the pull request changed.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          filter: blob:none
+      # On pull requests, skip this suite when no changed file can reach it.
+      - id: select
+        run: bash scripts/ci/select.sh rust
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.select.outputs.run == 'true'
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        if: steps.select.outputs.run == 'true'
         id: cache
         with:
           prefix-key: selected-features-v2
@@ -56,11 +66,14 @@ jobs:
           # evict the main entry everyone restores from.
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       - name: Start the clock
+        if: steps.select.outputs.run == 'true'
         run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       # Compiles the checked-in SQL metadata for the selected defaults.
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        if: steps.select.outputs.run == 'true'
       # Measured 6-22s with a warm cache.
       - run: bash scripts/ci/budget.sh 30 "${{ steps.cache.outputs.cache-hit }}"
+        if: steps.select.outputs.run == 'true'
 
   # scripts/ci/shards.py plans the shards from the repository alone, so every
   # shard computes the same plan; `small` proves the plan covers every test
@@ -96,9 +109,18 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
+      # Two commits without file contents: enough to list what the pull request changed.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          filter: blob:none
+      # On pull requests, skip this suite when no changed file can reach it.
+      - id: select
+        run: bash scripts/ci/select.sh rust
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.select.outputs.run == 'true'
       - uses: Swatinem/rust-cache@v2
+        if: steps.select.outputs.run == 'true'
         id: cache
         with:
           prefix-key: selected-features-v2
@@ -106,12 +128,14 @@ jobs:
           shared-key: test
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       - name: Start the clock
+        if: steps.select.outputs.run == 'true'
         run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       # SQLx tests apply migrations to their disposable databases themselves.
       - run: python3 scripts/ci/shards.py run ${{ matrix.shard }}
+        if: steps.select.outputs.run == 'true'
       # Full runs publish what each target took; copy drift into scripts/ci/test-times.json.
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: steps.select.outputs.run == 'true' && github.event_name != 'pull_request'
         with:
           name: test-times-${{ matrix.shard }}
           path: ${{ runner.temp }}/test-times-${{ matrix.shard }}.json
@@ -119,6 +143,7 @@ jobs:
       # Compiling the test binaries and running them measured 17-33s per shard
       # over twelve warm runs, and 27-44s while six runs competed for runners.
       - run: bash scripts/ci/budget.sh 50 "${{ steps.cache.outputs.cache-hit }}"
+        if: steps.select.outputs.run == 'true'
 
   worker:
     timeout-minutes: 5
@@ -140,10 +165,19 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres:health-ledger@localhost:5432/health-ledger
     steps:
+      # Two commits without file contents: enough to list what the pull request changed.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          filter: blob:none
+      # On pull requests, skip this suite when no changed file can reach it.
+      - id: select
+        run: bash scripts/ci/select.sh worker
       - name: Start the clock
+        if: steps.select.outputs.run == 'true'
         run: echo "CI_WORK_STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - name: Check export parsers and document extraction
+        if: steps.select.outputs.run == 'true'
         run: |
           python3 -m venv /tmp/ledger-tests
           /tmp/ledger-tests/bin/pip install defusedxml==0.7.1 psycopg2-binary cryptography requests -r app/worker/requirements.txt
@@ -153,3 +187,4 @@ jobs:
           /tmp/ledger-tests/bin/python -m unittest discover -s app/worker
       # Measured 5-8s.
       - run: bash scripts/ci/budget.sh 15
+        if: steps.select.outputs.run == 'true'
