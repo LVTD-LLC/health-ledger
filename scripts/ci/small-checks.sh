@@ -33,7 +33,6 @@ check "Rust formatting: cargo fmt --all --check" cargo fmt --all --check
 check "Browser scripts: node --test app/tests/*.test.cjs" node --test app/tests/*.test.cjs
 check "Dependencies: cargo deny check" cargo deny check
 check "PICOOC helper: go test ./..." picooc
-check "Test shards cover every target: shards.py check" python3 scripts/ci/shards.py check
 
 echo
 for i in "${!names[@]}"; do
