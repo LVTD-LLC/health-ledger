@@ -28,11 +28,17 @@ check() {
 }
 
 picooc() (cd app/worker/picooc && go test -mod=readonly ./...)
+toolchain() {
+  local version
+  version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+  grep -q "^FROM rust:$version-" Dockerfile || { echo "Dockerfile does not build with Rust $version"; return 1; }
+}
 
 check "Rust formatting: cargo fmt --all --check" cargo fmt --all --check
 check "Browser scripts: node --test app/tests/*.test.cjs" node --test app/tests/*.test.cjs
 check "Dependencies: cargo deny check" cargo deny check
 check "PICOOC helper: go test ./..." picooc
+check "One Rust version: Dockerfile matches rust-toolchain.toml" toolchain
 
 echo
 for i in "${!names[@]}"; do

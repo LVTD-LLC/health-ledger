@@ -16,9 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+      - run: rustup toolchain install
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -33,9 +31,16 @@ jobs:
           bash scripts/ci/small-checks.sh
           ((SECONDS <= 20)) || { echo "::error::took ${SECONDS}s, budget 20s"; exit 1; }
 
+  # The default build, the smallest one and the largest one: code behind a
+  # feature flag is linted both where the flag is on and where it is off.
   clippy:
+    name: clippy ${{ matrix.features }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", --no-default-features, --all-features]
     env:
       SQLX_OFFLINE: "true"
       CARGO_TERM_COLOR: always
@@ -43,20 +48,19 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         id: cache
         with:
           prefix-key: selected-features-v2
+          key: ${{ matrix.features }}
           # Pull requests only read. A pull request's own cache is invisible to every
           # other pull request, costs hundreds of MB of the 10 GB quota each and can
           # evict the main entry everyone restores from.
           save-if: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
-      # Compiles the checked-in SQL metadata for the selected defaults.
+      # Compiles the checked-in SQL metadata for the selected features.
       - run: |
-          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets ${{ matrix.features }} -- -D warnings
           [[ "${{ steps.cache.outputs.cache-hit }}" != true ]] || ((SECONDS <= 30)) || { echo "::error::took ${SECONDS}s, budget 30s"; exit 1; }
 
   # `cargo test --workspace`, cut in two along lines Cargo itself draws, so
@@ -101,7 +105,7 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         id: cache
         with:
